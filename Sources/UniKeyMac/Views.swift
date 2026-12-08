@@ -89,6 +89,7 @@ struct SettingsView: View {
                         Toggle(L("Khởi động cùng macOS", "Launch at login"), isOn: Binding(
                             get: { s.launchAtLogin }, set: { s.launchAtLogin = $0 }))
                         Toggle(L("Hiện cửa sổ này khi khởi động", "Show this window at startup"), isOn: $s.showDialogAtStartup)
+                        Toggle(L("Tự động kiểm tra cập nhật", "Automatically check for updates"), isOn: $s.autoCheckUpdates)
                         Toggle(L("Giao diện tiếng Việt", "Vietnamese interface"), isOn: $s.vietUI)
                         Button(L("Công cụ chuyển mã…", "Converter…"), action: openConverter)
                     }
@@ -482,7 +483,10 @@ struct AboutView: View {
             Text(L("Kiểu gõ: Telex, VNI, VIQR, Simple Telex, tự định nghĩa\nBảng mã: Unicode, TCVN3, VNI Windows, VIQR, Unicode tổ hợp…",
                    "Input methods: Telex, VNI, VIQR, Simple Telex, user-defined\nCharsets: Unicode, TCVN3, VNI Windows, VIQR, composite Unicode…"))
                 .multilineTextAlignment(.center).font(.caption).foregroundColor(.secondary)
-            Button(L("Đóng", "Close")) { NSApp.keyWindow?.close() }.keyboardShortcut(.defaultAction)
+            HStack {
+                Button(L("Kiểm tra cập nhật", "Check for Updates")) { Updater.shared.check(userInitiated: true) }
+                Button(L("Đóng", "Close")) { NSApp.keyWindow?.close() }.keyboardShortcut(.defaultAction)
+            }
         }
         .padding(24)
         .frame(width: 440)

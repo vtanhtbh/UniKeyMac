@@ -79,6 +79,19 @@ final class AppSettings: ObservableObject {
     @Published var convUpper: Bool { didSet { d.set(convUpper, forKey: "convUpper") } }
     @Published var convRemoveTones: Bool { didSet { d.set(convRemoveTones, forKey: "convRemoveTones") } }
     @Published var macros: MacroTable { didSet { saveMacros() } }
+    @Published var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
+
+    /// Lần kiểm tra cập nhật gần nhất.
+    var lastUpdateCheck: Date? {
+        get { d.object(forKey: "lastUpdateCheck") as? Date }
+        set { d.set(newValue, forKey: "lastUpdateCheck") }
+    }
+
+    /// Phiên bản người dùng chọn "Bỏ qua bản này".
+    var skippedVersion: String {
+        get { d.string(forKey: "skippedVersion") ?? "" }
+        set { d.set(newValue, forKey: "skippedVersion") }
+    }
 
     /// Trạng thái bật/tắt theo từng ứng dụng.
     var perAppStates: [String: Bool] {
@@ -114,6 +127,7 @@ final class AppSettings: ObservableObject {
         convLower = b("convLower", false)
         convUpper = b("convUpper", false)
         convRemoveTones = b("convRemoveTones", false)
+        autoCheckUpdates = b("autoCheckUpdates", true)
         macros = MacroTable()
         macros = loadMacros()
     }

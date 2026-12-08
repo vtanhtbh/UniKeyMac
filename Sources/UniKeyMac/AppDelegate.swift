@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             UserDefaults.standard.set(true, forKey: "didFirstRun")
             showSettings()
         }
+        Updater.shared.start()
     }
 
     // MARK: Quyền Trợ năng
@@ -210,6 +211,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
+        if let r = Updater.shared.available {
+            menu.addItem(item(L("Cập nhật lên \(r.version)…", "Update to \(r.version)…"), #selector(promptUpdate)))
+            menu.addItem(.separator())
+        }
+
         let vn = item(L("Bật tiếng Việt", "Vietnamese mode") + "  (\(s.switchKey.displayName))", #selector(menuToggle))
         vn.state = s.vietnamese ? .on : .off
         menu.addItem(vn)
@@ -261,6 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(conv)
         menu.addItem(.separator())
         menu.addItem(item(L("Bảng điều khiển…", "Settings…"), #selector(showSettingsAction), key: ","))
+        menu.addItem(item(L("Kiểm tra cập nhật…", "Check for Updates…"), #selector(checkForUpdates)))
         menu.addItem(item(L("Giới thiệu UniKeyMac", "About UniKeyMac"), #selector(showAbout)))
         menu.addItem(.separator())
         menu.addItem(item(L("Thoát", "Quit"), #selector(quit), key: "q"))
@@ -320,6 +327,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func checkForUpdates() { Updater.shared.check(userInitiated: true) }
+
+    @objc private func promptUpdate() { Updater.shared.promptAvailable() }
 
     // MARK: Chuyển mã clipboard
 

@@ -4,7 +4,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 APP="$ROOT/build/UniKeyMac.app"
-VERSION="1.0.0"
+VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+
+# Tuỳ chọn: --install (cài vào /Applications và mở), --release (bản phát hành: bắt buộc ký bằng chứng chỉ)
+INSTALL=0
+RELEASE=0
+for arg in "$@"; do
+    case "$arg" in
+        --install) INSTALL=1 ;;
+        --release) RELEASE=1 ;;
+        *) echo "Tuỳ chọn không hợp lệ: $arg (dùng --install, --release)" >&2; exit 1 ;;
+    esac
+done
+
+CERT_NAME="UniKeyMac Local Signing"
+CERT_HASH="$(security find-identity -p codesigning 2>/dev/null | awk -v n="\"$CERT_NAME\"" '$0 ~ n {print $2; exit}')"
+if [[ $RELEASE == 1 && -z "$CERT_HASH" ]]; then
+    echo "Bản phát hành phải ký bằng chứng chỉ \"$CERT_NAME\" (không tìm thấy trong Keychain)." >&2
+    exit 1
+fi
 
 echo "==> Kiểm thử engine"
 swift build -c release --product EngineTests >/dev/null
@@ -35,7 +53,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleVersion</key><string>$VERSION</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
@@ -45,9 +63,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+if [[ $RELEASE == 1 ]]; then
+    # Đánh dấu bản phát hành: chỉ bản này mới tự cập nhật được (cùng chữ ký với bản trên GitHub)
+    /usr/libexec/PlistBuddy -c "Add :UKMReleaseBuild bool true" "$APP/Contents/Info.plist"
+fi
+
 # Ký bằng chứng chỉ cố định (nếu có) để macOS giữ quyền Trợ năng qua các lần build
-CERT_NAME="UniKeyMac Local Signing"
-CERT_HASH="$(security find-identity -p codesigning 2>/dev/null | awk -v n="\"$CERT_NAME\"" '$0 ~ n {print $2; exit}')"
 if [[ -n "$CERT_HASH" ]]; then
     echo "==> Ký bằng chứng chỉ \"$CERT_NAME\""
     codesign --force --deep --sign "$CERT_HASH" "$APP"
@@ -58,7 +79,7 @@ fi
 codesign --verify --verbose=1 "$APP"
 echo "==> Xong: $APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if [[ $INSTALL == 1 ]]; then
     echo "==> Cài vào /Applications (chỉ giữ một bản duy nhất)"
     pkill -x UniKeyMac 2>/dev/null || true
     sleep 1
