@@ -1,0 +1,73 @@
+#!/bin/bash
+# Build UniKeyMac.app (không cần Xcode, chỉ cần Command Line Tools)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT="$(pwd)"
+APP="$ROOT/build/UniKeyMac.app"
+VERSION="1.0.0"
+
+echo "==> Kiểm thử engine"
+swift build -c release --product EngineTests >/dev/null
+.build/release/EngineTests
+
+echo "==> Build ứng dụng"
+swift build -c release --product UniKeyMac
+
+echo "==> Đóng gói $APP"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp .build/release/UniKeyMac "$APP/Contents/MacOS/UniKeyMac"
+
+TMP="$(mktemp -d)"
+swift scripts/make_icon.swift "$TMP/AppIcon.iconset"
+iconutil -c icns "$TMP/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$TMP"
+
+cat > "$APP/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>UniKeyMac</string>
+    <key>CFBundleDisplayName</key><string>UniKeyMac</string>
+    <key>CFBundleIdentifier</key><string>local.unikeymac.app</string>
+    <key>CFBundleExecutable</key><string>UniKeyMac</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$VERSION</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSHumanReadableCopyright</key><string>Unofficial macOS port inspired by UniKey</string>
+</dict>
+</plist>
+PLIST
+
+# Ký bằng chứng chỉ cố định (nếu có) để macOS giữ quyền Trợ năng qua các lần build
+CERT_NAME="UniKeyMac Local Signing"
+CERT_HASH="$(security find-identity -p codesigning 2>/dev/null | awk -v n="\"$CERT_NAME\"" '$0 ~ n {print $2; exit}')"
+if [[ -n "$CERT_HASH" ]]; then
+    echo "==> Ký bằng chứng chỉ \"$CERT_NAME\""
+    codesign --force --deep --sign "$CERT_HASH" "$APP"
+else
+    echo "==> Không thấy chứng chỉ \"$CERT_NAME\" – ký ad-hoc (phải cấp lại quyền sau mỗi lần build)"
+    codesign --force --deep --sign - "$APP"
+fi
+codesign --verify --verbose=1 "$APP"
+echo "==> Xong: $APP"
+
+if [[ "${1:-}" == "--install" ]]; then
+    echo "==> Cài vào /Applications (chỉ giữ một bản duy nhất)"
+    pkill -x UniKeyMac 2>/dev/null || true
+    sleep 1
+    rm -rf /Applications/UniKeyMac.app
+    mv "$APP" /Applications/UniKeyMac.app
+    open /Applications/UniKeyMac.app
+    if [[ -n "$CERT_HASH" ]]; then
+        echo "==> Đã cài. Quyền Trợ năng được giữ nguyên (chỉ cần cấp một lần cho chứng chỉ này)."
+    else
+        echo "==> Đã cài. Nhớ cấp lại quyền Trợ năng (xoá mục cũ rồi thêm lại)."
+    fi
+fi
