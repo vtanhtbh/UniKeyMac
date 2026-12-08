@@ -5,7 +5,6 @@ import Security
 struct ReleaseInfo {
     let version: String
     let notes: String
-    let pageURL: URL
     let zipURL: URL?
 }
 
@@ -18,6 +17,12 @@ final class Updater {
     static let shared = Updater()
 
     static let repo = "vtanhtbh/UniKeyMac"
+    /// Trang dự án UniKeyMac trên GitHub.
+    static let projectURL = URL(string: "https://github.com/\(repo)")!
+
+    static func openProjectPage() {
+        NSWorkspace.shared.open(projectURL)
+    }
     static let sourceUpdateCommand = "cd ~/UniKeyMac && git pull && ./scripts/build_app.sh --install"
     private static let checkInterval: TimeInterval = 24 * 3600
 
@@ -127,12 +132,11 @@ final class Updater {
 
     private static func parse(_ data: Data) -> ReleaseInfo? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = json["tag_name"] as? String,
-              let page = (json["html_url"] as? String).flatMap(URL.init(string:)) else { return nil }
+              let tag = json["tag_name"] as? String else { return nil }
         let assets = json["assets"] as? [[String: Any]] ?? []
         let zip = assets.first { ($0["name"] as? String)?.lowercased().hasSuffix(".zip") == true }
         let zipURL = (zip?["browser_download_url"] as? String).flatMap(URL.init(string:))
-        return ReleaseInfo(version: normalize(tag), notes: json["body"] as? String ?? "", pageURL: page, zipURL: zipURL)
+        return ReleaseInfo(version: normalize(tag), notes: json["body"] as? String ?? "", zipURL: zipURL)
     }
 
     static func normalize(_ v: String) -> String {
@@ -178,14 +182,14 @@ final class Updater {
                 + "\n" + Self.sourceUpdateCommand
             alert.informativeText = info
             alert.addButton(withTitle: L("Sao chép lệnh cập nhật", "Copy Update Command"))
-            alert.addButton(withTitle: L("Mở trang phát hành", "Open Release Page"))
+            alert.addButton(withTitle: L("Mở trang dự án UniKeyMac", "Open UniKeyMac Project Page"))
             alert.addButton(withTitle: L("Để sau", "Later"))
             alert.addButton(withTitle: L("Bỏ qua bản này", "Skip This Version"))
             switch alert.runModal() {
             case .alertFirstButtonReturn:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(Self.sourceUpdateCommand, forType: .string)
-            case .alertSecondButtonReturn: NSWorkspace.shared.open(r.pageURL)
+            case .alertSecondButtonReturn: Self.openProjectPage()
             case NSApplication.ModalResponse(rawValue: 1003): // nút thứ tư
                 settings.skippedVersion = r.version
             default: break
@@ -250,9 +254,9 @@ final class Updater {
                     let alert = NSAlert()
                     alert.messageText = L("Không cập nhật được", "Update failed")
                     alert.informativeText = e.localizedDescription
-                    alert.addButton(withTitle: L("Mở trang phát hành", "Open Release Page"))
+                    alert.addButton(withTitle: L("Mở trang dự án UniKeyMac", "Open UniKeyMac Project Page"))
                     alert.addButton(withTitle: L("Đóng", "Close"))
-                    if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(r.pageURL) }
+                    if alert.runModal() == .alertFirstButtonReturn { Self.openProjectPage() }
                 }
             }
         }.resume()

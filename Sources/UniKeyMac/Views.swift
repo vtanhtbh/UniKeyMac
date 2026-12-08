@@ -477,13 +477,18 @@ struct AboutView: View {
             Text("UniKeyMac").font(.title).bold()
             Text(L("Phiên bản", "Version") + " " + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"))
                 .foregroundColor(.secondary)
-            Text(L("Bộ gõ tiếng Việt cho macOS, xây dựng lại theo chức năng của UniKey 4.6 (Windows).\nĐây là bản chuyển thể không chính thức, mã nguồn viết mới hoàn toàn.",
-                   "Vietnamese input method for macOS, rebuilt after the features of UniKey 4.6 (Windows).\nUnofficial port, written from scratch."))
+            Text(L("Bộ gõ tiếng Việt cho macOS, phát triển dựa trên tính năng của UniKey 4.6 (Windows).\nUniKey là phần mềm của tác giả Phạm Kim Long. UniKeyMac là dự án độc lập, mã nguồn viết mới.",
+                   "Vietnamese input method for macOS, built on the features of UniKey 4.6 (Windows).\nUniKey is by Pham Kim Long. UniKeyMac is an independent project, written from scratch."))
                 .multilineTextAlignment(.center).font(.callout)
             Text(L("Kiểu gõ: Telex, VNI, VIQR, Simple Telex, tự định nghĩa\nBảng mã: Unicode, TCVN3, VNI Windows, VIQR, Unicode tổ hợp…",
                    "Input methods: Telex, VNI, VIQR, Simple Telex, user-defined\nCharsets: Unicode, TCVN3, VNI Windows, VIQR, composite Unicode…"))
                 .multilineTextAlignment(.center).font(.caption).foregroundColor(.secondary)
+            Button(Updater.projectURL.absoluteString.replacingOccurrences(of: "https://", with: "")) {
+                Updater.openProjectPage()
+            }
+            .buttonStyle(.link)
             HStack {
+                Button(L("Trang dự án UniKeyMac", "UniKeyMac Project Page")) { Updater.openProjectPage() }
                 Button(L("Kiểm tra cập nhật", "Check for Updates")) { Updater.shared.check(userInitiated: true) }
                 Button(L("Đóng", "Close")) { NSApp.keyWindow?.close() }.keyboardShortcut(.defaultAction)
             }
