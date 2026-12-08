@@ -18,6 +18,42 @@ public enum Syllable {
     static let abbreviations: Set<String> = ["đc"]
     static let validFinals: Set<String> = ["", "c", "ch", "m", "n", "ng", "nh", "p", "t"]
 
+    /// Phụ âm cuối được phép đi sau từng vần (vd "ơ" không đi với "c", "ng": không có "ơc", "ơng").
+    static let finalsByVowel: [String: Set<String>] = {
+        let all: Set<String> = ["c", "ch", "m", "n", "ng", "nh", "p", "t"]
+        let noCh: Set<String> = ["c", "m", "n", "ng", "p", "t"]
+        return [
+            "a": all, "e": all, "oa": all,
+            "ă": noCh, "â": noCh, "o": noCh, "ô": noCh, "u": noCh, "iê": noCh, "ươ": noCh,
+            "ê": ["c", "ch", "m", "n", "nh", "p", "t"],
+            "i": ["c", "ch", "m", "n", "nh", "p", "t"],
+            "ơ": ["m", "n", "p", "t"],
+            "ư": ["c", "m", "n", "ng", "t"],
+            "y": ["t"],
+            "yê": ["m", "n", "ng", "p", "t"],
+            "oă": ["c", "m", "n", "ng", "t"],
+            "oe": ["n", "t"],
+            "uâ": ["n", "ng", "t"],
+            "uê": ["c", "ch", "n", "nh"],
+            "uô": ["c", "m", "n", "ng", "t"],
+            "uy": ["c", "ch", "n", "nh", "p", "t"],
+            "uyê": ["n", "t"],
+            "oo": ["c", "ng"],
+        ]
+    }()
+
+    /// Vần + phụ âm cuối có hợp lệ không. Với phụ âm đầu "gi"/"qu", chữ i/u của phụ âm đầu
+    /// cũng được tính vào vần (giếng = gi + iêng, quýnh = qu + uynh).
+    static func finalAllowed(ini: String, vowel: String, final fin: String, prefix: Bool = false) -> Bool {
+        var candidates = [vowel]
+        if ini == "gi" { candidates.append("i" + vowel) }
+        if ini == "qu" { candidates.append("u" + vowel) }
+        return candidates.contains { v in
+            guard let set = finalsByVowel[v] else { return false }
+            return prefix ? set.contains { $0.hasPrefix(fin) } : set.contains(fin)
+        }
+    }
+
     /// Vần có thể đứng một mình hoặc có phụ âm cuối.
     static let vowelsBoth: Set<String> = [
         "a", "e", "ê", "i", "o", "ô", "ơ", "u", "ư", "y", "oa", "oe", "uy", "uê",
@@ -138,6 +174,7 @@ public enum Syllable {
             guard vowelsBoth.contains(vow) || vowelsNoFinal.contains(vow) else { return false }
         } else {
             guard vowelsBoth.contains(vow) || vowelsFinalOnly.contains(vow) else { return false }
+            guard finalAllowed(ini: ini, vowel: vow, final: fin) else { return false }
             if ["c", "ch", "p", "t"].contains(fin) && !(tone == .none || tone == .sac || tone == .nang) {
                 return false
             }
@@ -161,11 +198,13 @@ public enum Syllable {
         let fin = plain(w[p.final])
         guard validFinals.contains(fin) else { return false }
         let vl = Array(w[p.vowels]).map { VLetter(base: $0.base, mod: $0.mod) }
-        let vow = plain(w[p.vowels])
         if !fin.isEmpty {
-            guard vowelsBoth.contains(vow) || vowelsFinalOnly.contains(vow) || couldBecomeFinalCluster(vl) else {
-                return false
+            // Vần (kể cả khi còn có thể thêm dấu, vd "uo" -> "uô"/"ươ") phải đi được với phụ âm cuối
+            // đang gõ, hoặc phụ âm cuối dài hơn bắt đầu bằng nó ("n" -> "ng", "nh").
+            let canEnd = finalClusters(matching: vl).contains {
+                finalAllowed(ini: ini, vowel: $0, final: fin, prefix: true)
             }
+            guard canEnd else { return false }
             if ["c", "ch", "p", "t"].contains(fin) && !(tone == .none || tone == .sac || tone == .nang) {
                 return false
             }
@@ -182,16 +221,19 @@ public enum Syllable {
         }
     }
 
-    /// Cụm nguyên âm chưa có dấu nhưng có thể thêm dấu để thành vần có phụ âm cuối (vd "uo" -> "uô"/"ươ").
-    static func couldBecomeFinalCluster(_ vl: [VLetter]) -> Bool {
-        let targets = vowelsBoth.union(vowelsFinalOnly).map { s in s.map { VietChars.decompose($0)!.letter } }
-        return targets.contains { c in
-            guard c.count == vl.count else { return false }
+    static let finalClusterLetters: [(name: String, letters: [VLetter])] =
+        vowelsBoth.union(vowelsFinalOnly).map { s in (s, s.map { VietChars.decompose($0)!.letter }) }
+
+    /// Các vần có phụ âm cuối mà cụm nguyên âm đang gõ có thể trở thành khi thêm dấu
+    /// (vd "uo" -> "uô", "ươ"; "o" -> "o", "ô", "ơ").
+    static func finalClusters(matching vl: [VLetter]) -> [String] {
+        finalClusterLetters.compactMap { c in
+            guard c.letters.count == vl.count else { return nil }
             for k in 0..<vl.count {
-                if c[k].base != vl[k].base { return false }
-                if vl[k].mod != .none && vl[k].mod != c[k].mod { return false }
+                if c.letters[k].base != vl[k].base { return nil }
+                if vl[k].mod != .none && vl[k].mod != c.letters[k].mod { return nil }
             }
-            return true
+            return c.name
         }
     }
 }

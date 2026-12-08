@@ -130,7 +130,14 @@ for (k, w) in [("ddc ", "đc "), ("DDC ", "ĐC "), ("Ddc, ", "Đc, "), ("ddc", "
                // viết tắt chỉ có phụ âm, đ không đứng đầu (giống UniKey)
                ("vdd ", "vđ "), ("vdd", "vđ"), ("VDD ", "VĐ "), ("hdd ", "hđ "), ("ndd ", "nđ "), ("qdd ", "qđ "),
                ("tdd ", "tđ "), ("bdd ", "bđ "), ("ddt ", "đt "), ("vddd ", "vdd "), ("vdd\u{8}dd ", "vđ "),
-               ("add ", "add "), ("odd ", "odd "), ("ddvd ", "dvd "), ("manf ", "màn "), ("maanf ", "mần ")] {
+               ("add ", "add "), ("odd ", "odd "), ("ddvd ", "dvd "), ("manf ", "màn "), ("maanf ", "mần "),
+               // vần + phụ âm cuối không có trong tiếng Việt: không bỏ dấu
+               ("owcs ", "owcs "), ("owngf ", "owngf "), ("eengf ", "eengf "), ("awchs ", "awchs "),
+               ("uwps ", "uwps "), ("oecj ", "oecj "), ("uyngs ", "uyngs "),
+               // vần hợp lệ, kể cả ngoại lệ gi/qu
+               ("gieengs ", "giếng "), ("quyfnh ", "quỳnh "), ("quyts ", "quýt "), ("khueechs ", "khuếch "),
+               ("huychs ", "huých "), ("tuyps ", "tuýp "), ("khoets ", "khoét "), ("hoawcs ", "hoắc "),
+               ("khuaang ", "khuâng "), ("muwowps ", "mướp "), ("yeeng ", "yêng "), ("ownf ", "ờn ")] {
     expect(k, w)
 }
 expect("d9c ", "đc ", .vni)

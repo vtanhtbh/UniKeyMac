@@ -60,4 +60,4 @@ Cấu hình lưu trong `UserDefaults` (`local.unikeymac.app`), bảng gõ tắt 
 
 Phát hành theo giấy phép MIT (xem [LICENSE](LICENSE)).
 
-UniKey là phần mềm của tác giả Phạm Kim Long. UniKeyMac là dự án độc lập, không liên kết với UniKey; mã nguồn được viết mới, không dùng lại mã của UniKey.
+UniKey là phần mềm của tác giả Phạm Kim Long. UniKeyMac là dự án độc lập, được phát triển dựa trên tính năng của UniKey. Mã nguồn được viết mới, không dùng lại mã của UniKey.
