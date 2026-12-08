@@ -25,12 +25,18 @@ Bản chuyển thể **không chính thức** của UniKey 4.6 RC2 (Windows) san
 
 ## Cài đặt
 
-Yêu cầu: macOS 13 trở lên, Xcode hoặc Command Line Tools (`xcode-select --install`).
+Yêu cầu: macOS 13 trở lên, Xcode hoặc Command Line Tools (`xcode-select --install`), git 2.29 trở lên.
+
+Mở Terminal, dán lệnh sau rồi nhấn Enter (tải mã nguồn, kiểm thử, build, cài vào /Applications và mở ứng dụng):
 
 ```bash
-git clone <địa chỉ repo này>
-cd UniKeyMac
-./scripts/build_app.sh --install   # kiểm thử engine, build, cài vào /Applications và mở ứng dụng
+git clone https://github.com/vtanhtbh/UniKeyMac.git ~/UniKeyMac && cd ~/UniKeyMac && ./scripts/build_app.sh --install
+```
+
+Cập nhật lên phiên bản mới nhất:
+
+```bash
+cd ~/UniKeyMac && git pull && ./scripts/build_app.sh --install
 ```
 
 Bỏ `--install` nếu chỉ muốn build ra `build/UniKeyMac.app`.
