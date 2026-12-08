@@ -32,7 +32,8 @@ echo "$NEW" > VERSION
 
 ZIP="build/UniKeyMac-$NEW.zip"
 rm -f "$ZIP"
-ditto -c -k --keepParent build/UniKeyMac.app "$ZIP"
+# Không kèm thuộc tính mở rộng / resource fork của macOS (các file "._*" trong zip)
+ditto -c -k --norsrc --noextattr --keepParent build/UniKeyMac.app "$ZIP"
 echo "==> Đã tạo $ZIP"
 
 if [[ -n "$(git status --porcelain VERSION)" ]]; then
