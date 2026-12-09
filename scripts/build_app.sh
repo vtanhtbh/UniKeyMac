@@ -63,6 +63,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+if [[ $RELEASE == 0 ]]; then
+    # Bản build từ mã nguồn: ghi lại thư mục mã nguồn để hộp thoại cập nhật đưa đúng lệnh
+    plutil -insert UKMSourceDir -string "$ROOT" "$APP/Contents/Info.plist"
+fi
 if [[ $RELEASE == 1 ]]; then
     # Đánh dấu bản phát hành: chỉ bản này mới tự cập nhật được (cùng chữ ký với bản trên GitHub)
     /usr/libexec/PlistBuddy -c "Add :UKMReleaseBuild bool true" "$APP/Contents/Info.plist"

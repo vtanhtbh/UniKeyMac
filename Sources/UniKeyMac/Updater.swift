@@ -23,7 +23,19 @@ final class Updater {
     static func openProjectPage() {
         NSWorkspace.shared.open(projectURL)
     }
-    static let sourceUpdateCommand = "cd ~/UniKeyMac && git pull && ./scripts/build_app.sh --install"
+    /// Lệnh cập nhật cho bản build từ mã nguồn: dùng đúng thư mục mã nguồn đã build ra bản này
+    /// (script build ghi vào Info.plist). Nếu thư mục không còn thì tải lại mã nguồn về ~/UniKeyMac.
+    static var sourceUpdateCommand: String {
+        let fallback = "~/UniKeyMac"
+        var dir = fallback
+        if let d = Bundle.main.object(forInfoDictionaryKey: "UKMSourceDir") as? String,
+           FileManager.default.fileExists(atPath: (d as NSString).appendingPathComponent("scripts/build_app.sh")) {
+            dir = "'" + d.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        } else if !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/UniKeyMac/scripts/build_app.sh") {
+            return "git clone https://github.com/\(repo).git \(fallback) && cd \(fallback) && ./scripts/build_app.sh --install"
+        }
+        return "cd \(dir) && git pull && ./scripts/build_app.sh --install"
+    }
     private static let checkInterval: TimeInterval = 24 * 3600
 
     private let settings = AppSettings.shared
