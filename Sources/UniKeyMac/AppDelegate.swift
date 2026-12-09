@@ -154,12 +154,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let excluded = settings.excludedApps.contains(hook.frontBundleID)
         let on = settings.vietnamese && !excluded
         let running = hook.isRunning
-        button.image = Self.makeIcon(letter: on ? "V" : "E", filled: on, warning: !running)
-        button.toolTip = running
-            ? (on ? L("Đang gõ tiếng Việt – bấm \(settings.switchKey.displayName) để chuyển", "Vietnamese mode")
-                : L("Đang gõ tiếng Anh", "English mode"))
-            : L("Chưa được cấp quyền Trợ năng", "Accessibility permission required")
+        // Chỉ vẽ lại khi trạng thái đổi. Không dùng tooltip: gán lại toolTip/image liên tục
+        // (mỗi lần đổi cấu hình, đổi ứng dụng) làm tooltip của macOS hiện lại và kẹt trên màn hình.
+        let key = "\(on)-\(running)"
+        if key != lastIconKey || button.image == nil {
+            lastIconKey = key
+            button.image = Self.makeIcon(letter: on ? "V" : "E", filled: on, warning: !running)
+        }
+        if button.toolTip != nil { button.toolTip = nil }
     }
+
+    private var lastIconKey = ""
 
     static func makeIcon(letter: String, filled: Bool, warning: Bool) -> NSImage {
         let size = NSSize(width: 20, height: 16)
