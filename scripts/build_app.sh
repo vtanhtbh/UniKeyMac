@@ -85,7 +85,8 @@ echo "==> Xong: $APP"
 
 if [[ $INSTALL == 1 ]]; then
     echo "==> Cài vào /Applications (chỉ giữ một bản duy nhất)"
-    pkill -x UniKeyMac 2>/dev/null || true
+    # -a: kể cả khi script được chính UniKeyMac chạy (nút "Cập nhật ngay"); mặc định pkill bỏ qua tiến trình cha
+    pkill -a -x UniKeyMac 2>/dev/null || true
     sleep 1
     rm -rf /Applications/UniKeyMac.app
     mv "$APP" /Applications/UniKeyMac.app

@@ -330,11 +330,12 @@ final class Updater {
             return
         }
         stopWatching()
+        let code = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
+        if code == 0, relaunchIfReplacedOnDisk() { return }
         try? fm.removeItem(at: Self.pendingFile)
         try? fm.removeItem(at: Self.resultFile)
         sourceProgress?.close()
         sourceProgress = nil
-        let code = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
         if code == 0 {
             available = nil
             showMessage(L("Cập nhật thành công", "Update succeeded"),
@@ -344,6 +345,26 @@ final class Updater {
             showSourceUpdateFailure(target: target, code: code, log: Self.readLog())
         }
     }
+
+    /// Bản mới đã được cài nhưng tiến trình này (bản cũ) vẫn chạy: mở lại từ đĩa.
+    /// Giữ nguyên file kết quả để bản mới báo "Cập nhật thành công".
+    private func relaunchIfReplacedOnDisk() -> Bool {
+        let path = Bundle.main.bundlePath
+        guard let disk = NSDictionary(contentsOfFile: path + "/Contents/Info.plist")?["CFBundleShortVersionString"] as? String,
+              normalize(disk) != normalize(currentVersion) else { return false }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "for i in $(seq 1 100); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.1; done; open \"$2\"",
+                       "sh", String(ProcessInfo.processInfo.processIdentifier), path]
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        NSLog("UniKeyMac: newer version installed on disk (%@), relaunching", disk)
+        NSApp.terminate(nil)
+        return true
+    }
+
+    private func normalize(_ v: String) -> String { Self.normalize(v) }
 
     /// Thông báo lỗi gọn: một câu tóm tắt, nhật ký đầy đủ nằm trong khung cuộn được.
     private func showSourceUpdateFailure(target: String, code: Int, log: String) {
