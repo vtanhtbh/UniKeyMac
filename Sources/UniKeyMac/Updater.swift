@@ -30,7 +30,7 @@ final class Updater {
         var dir = fallback
         if let d = Bundle.main.object(forInfoDictionaryKey: "UKMSourceDir") as? String,
            FileManager.default.fileExists(atPath: (d as NSString).appendingPathComponent("scripts/build_app.sh")) {
-            dir = "'" + d.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            dir = shellQuote(d)
         } else if !FileManager.default.fileExists(atPath: NSHomeDirectory() + "/UniKeyMac/scripts/build_app.sh") {
             return "git clone https://github.com/\(repo).git \(fallback) && cd \(fallback) && ./scripts/build_app.sh --install"
         }
@@ -65,6 +65,7 @@ final class Updater {
 
     /// Tự kiểm tra 15 giây sau khi mở, rồi mỗi giờ xem đã quá 24 giờ kể từ lần trước chưa.
     func start() {
+        watchSourceUpdate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.checkIfDue() }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.checkIfDue() }
     }
@@ -189,23 +190,187 @@ final class Updater {
             default: break
             }
         } else {
-            info += "\n\n" + L("Bản đang dùng được build từ mã nguồn. Để cập nhật, chạy lệnh sau trong Terminal:",
-                               "This copy was built from source. To update, run in Terminal:")
-                + "\n" + Self.sourceUpdateCommand
+            info += "\n\n" + L("Bản đang dùng được build từ mã nguồn. Bấm \"Cập nhật ngay\" để tự tải mã nguồn mới, build và cài lại (khoảng 1–2 phút).",
+                               "This copy was built from source. Click \"Update Now\" to download the latest source, rebuild and reinstall (about 1–2 minutes).")
             alert.informativeText = info
+            alert.addButton(withTitle: L("Cập nhật ngay", "Update Now"))
             alert.addButton(withTitle: L("Sao chép lệnh cập nhật", "Copy Update Command"))
             alert.addButton(withTitle: L("Mở trang dự án UniKeyMac", "Open UniKeyMac Project Page"))
             alert.addButton(withTitle: L("Để sau", "Later"))
             alert.addButton(withTitle: L("Bỏ qua bản này", "Skip This Version"))
             switch alert.runModal() {
             case .alertFirstButtonReturn:
+                runSourceUpdate(to: r.version)
+            case .alertSecondButtonReturn:
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(Self.sourceUpdateCommand, forType: .string)
-            case .alertSecondButtonReturn: Self.openProjectPage()
-            case NSApplication.ModalResponse(rawValue: 1003): // nút thứ tư
+            case .alertThirdButtonReturn: Self.openProjectPage()
+            case NSApplication.ModalResponse(rawValue: 1004): // nút thứ năm
                 settings.skippedVersion = r.version
             default: break
             }
+        }
+    }
+
+    // MARK: Cập nhật bản build từ mã nguồn (chạy ngầm)
+
+    static func shellQuote(_ s: String) -> String {
+        "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static var supportDir: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("UniKeyMac", isDirectory: true)
+    }
+    /// Có mặt khi đang chờ kết quả cập nhật; nội dung là phiên bản cần cập nhật lên.
+    private static var pendingFile: URL { supportDir.appendingPathComponent("update-pending") }
+    /// Script ghi mã thoát của lệnh cập nhật vào đây khi chạy xong.
+    private static var resultFile: URL { supportDir.appendingPathComponent("update-result") }
+    private static var logFile: URL { supportDir.appendingPathComponent("update.log") }
+    private static var scriptFile: URL { supportDir.appendingPathComponent("update.sh") }
+    /// Quá thời gian này mà chưa có kết quả thì coi như lần cập nhật đã bị bỏ dở.
+    private static let pendingTimeout: TimeInterval = 30 * 60
+    private var watchTimer: Timer?
+    private var sourceProgress: SourceUpdateWindow?
+
+    /// Chạy lệnh cập nhật ngầm (không mở Terminal), hiện tiến trình trong cửa sổ cập nhật.
+    /// Lệnh build sẽ thoát bản đang chạy và mở bản mới; kết quả được ghi ra file để bản đang chạy
+    /// (khi lỗi) hoặc bản mới (khi thành công) báo cho người dùng.
+    private func runSourceUpdate(to version: String) {
+        let fm = FileManager.default
+        if let age = Self.pendingAge(), age < Self.pendingTimeout {
+            if let w = sourceProgress { w.show() } else {
+                showMessage(L("Đang cập nhật", "Update in progress"),
+                            L("UniKeyMac đang được cập nhật. Vui lòng chờ.", "UniKeyMac is being updated. Please wait."))
+            }
+            return
+        }
+        let q = Self.shellQuote
+        let script = """
+            #!/bin/bash
+            export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+            export GIT_TERMINAL_PROMPT=0
+            RES=\(q(Self.resultFile.path))
+            exec >\(q(Self.logFile.path)) 2>&1 </dev/null
+            cd ~ || { echo 1 > "$RES"; exit 1; }
+            echo "==> Tải mã nguồn mới"
+            ( \(Self.sourceUpdateCommand) )
+            code=$?
+            echo "$code" > "$RES"
+            if [ "$code" -ne 0 ]; then
+                pgrep -x UniKeyMac >/dev/null || open \(q(Bundle.main.bundlePath))
+            fi
+            """
+        do {
+            try fm.createDirectory(at: Self.supportDir, withIntermediateDirectories: true)
+            try? fm.removeItem(at: Self.resultFile)
+            try? fm.removeItem(at: Self.logFile)
+            try script.write(to: Self.scriptFile, atomically: true, encoding: .utf8)
+            try version.write(to: Self.pendingFile, atomically: true, encoding: .utf8)
+            // Tiến trình tách rời: vẫn chạy tiếp khi lệnh cài đặt thoát ứng dụng này
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
+            p.arguments = ["/bin/bash", Self.scriptFile.path]
+            p.standardInput = FileHandle.nullDevice
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try p.run()
+        } catch {
+            try? fm.removeItem(at: Self.pendingFile)
+            showMessage(L("Không chạy được lệnh cập nhật", "Could not start the update"), error.localizedDescription)
+            return
+        }
+        let w = SourceUpdateWindow(version: version)
+        sourceProgress = w
+        w.show()
+        watchSourceUpdate()
+    }
+
+    private static func pendingAge() -> TimeInterval? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: pendingFile.path),
+              let date = attrs[.modificationDate] as? Date else { return nil }
+        return Date().timeIntervalSince(date)
+    }
+
+    /// Theo dõi kết quả cập nhật (khi mở ứng dụng và sau khi bấm "Cập nhật ngay").
+    private func watchSourceUpdate() {
+        guard watchTimer == nil, Self.pendingAge() != nil else { return }
+        checkSourceUpdateResult()
+        guard Self.pendingAge() != nil else { return }
+        watchTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            self?.checkSourceUpdateResult()
+        }
+    }
+
+    private func stopWatching() {
+        watchTimer?.invalidate()
+        watchTimer = nil
+    }
+
+    /// Nhật ký cập nhật, đã bỏ mã màu của terminal.
+    private static func readLog() -> String {
+        let raw = (try? String(contentsOf: logFile, encoding: .utf8)) ?? ""
+        return raw.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
+    }
+
+    private func checkSourceUpdateResult() {
+        let fm = FileManager.default
+        guard let age = Self.pendingAge() else { stopWatching(); return }
+        let target = (try? String(contentsOf: Self.pendingFile, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let raw = try? String(contentsOf: Self.resultFile, encoding: .utf8) else {
+            sourceProgress?.update(log: Self.readLog())
+            if age > Self.pendingTimeout {
+                // Không có kết quả (tiến trình bị dừng giữa chừng…): bỏ qua
+                try? fm.removeItem(at: Self.pendingFile)
+                stopWatching()
+                sourceProgress?.close()
+                sourceProgress = nil
+            }
+            return
+        }
+        stopWatching()
+        try? fm.removeItem(at: Self.pendingFile)
+        try? fm.removeItem(at: Self.resultFile)
+        sourceProgress?.close()
+        sourceProgress = nil
+        let code = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ?? -1
+        if code == 0 {
+            available = nil
+            showMessage(L("Cập nhật thành công", "Update succeeded"),
+                        L("UniKeyMac đã được cập nhật và đang chạy bản \(currentVersion).",
+                          "UniKeyMac has been updated and is now running version \(currentVersion)."))
+        } else {
+            showSourceUpdateFailure(target: target, code: code, log: Self.readLog())
+        }
+    }
+
+    /// Thông báo lỗi gọn: một câu tóm tắt, nhật ký đầy đủ nằm trong khung cuộn được.
+    private func showSourceUpdateFailure(target: String, code: Int, log: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L("Không cập nhật được", "Update failed")
+        alert.informativeText = L("Cập nhật lên bản \(target) không thành công (mã lỗi \(code)). Bạn vẫn đang dùng bản \(currentVersion). Chi tiết lỗi:",
+                                  "Updating to \(target) failed (exit code \(code)). You are still on version \(currentVersion). Details:")
+        let text = log.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scroll = SourceUpdateWindow.makeLogView(width: 440, height: 150)
+        let tv = scroll.documentView as! NSTextView
+        tv.string = text.isEmpty ? L("(Không có nhật ký)", "(No log)") : text
+        // Cuộn tới dòng lỗi đầu tiên (nếu có), không thì tới cuối
+        let ns = tv.string as NSString
+        let err = ns.range(of: "error", options: .caseInsensitive)
+        tv.scrollRangeToVisible(err.location != NSNotFound ? err : NSRange(location: ns.length, length: 0))
+        alert.accessoryView = scroll
+        alert.addButton(withTitle: L("Đóng", "Close"))
+        alert.addButton(withTitle: L("Sao chép chi tiết lỗi", "Copy Details"))
+        alert.addButton(withTitle: L("Mở trang dự án UniKeyMac", "Open UniKeyMac Project Page"))
+        switch alert.runModal() {
+        case .alertSecondButtonReturn:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        case .alertThirdButtonReturn: Self.openProjectPage()
+        default: break
         }
     }
 
@@ -364,5 +529,113 @@ final class Updater {
         }
         NSLog("UniKeyMac: installing update, relaunching")
         NSApp.terminate(nil)
+    }
+}
+
+/// Cửa sổ tiến trình khi cập nhật bản build từ mã nguồn: bước hiện tại, thanh tiến trình
+/// và nhật ký (ẩn mặc định, bấm "Chi tiết" để xem).
+final class SourceUpdateWindow {
+    /// Các bước theo thứ tự xuất hiện trong nhật ký (dòng "==> …" của script cập nhật và script build).
+    private static let steps: [(marker: String, title: String)] = [
+        ("Tải mã nguồn mới", L("Đang tải mã nguồn mới…", "Downloading the latest source…")),
+        ("Kiểm thử engine", L("Đang kiểm thử bộ gõ…", "Testing the engine…")),
+        ("Build ứng dụng", L("Đang build ứng dụng…", "Building the app…")),
+        ("Đóng gói", L("Đang đóng gói…", "Packaging…")),
+        ("Ký", L("Đang ký ứng dụng…", "Signing…")),
+        ("Cài vào", L("Đang cài đặt và mở lại UniKeyMac…", "Installing and relaunching…")),
+    ]
+
+    private let window: NSWindow
+    private let status = NSTextField(labelWithString: "")
+    private let bar = NSProgressIndicator()
+    private let logScroll: NSScrollView
+    private let toggle: NSButton
+    private var lastLog = ""
+
+    static func makeLogView(width: CGFloat, height: CGFloat) -> NSScrollView {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        scroll.autohidesScrollers = true
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.font = .monospacedSystemFont(ofSize: 10.5, weight: .regular)
+        tv.textContainerInset = NSSize(width: 4, height: 4)
+        tv.isVerticallyResizable = true
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        scroll.documentView = tv
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.widthAnchor.constraint(equalToConstant: width).isActive = true
+        scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
+        return scroll
+    }
+
+    init(version: String) {
+        let title = NSTextField(labelWithString: L("Đang cập nhật UniKeyMac lên bản \(version)", "Updating UniKeyMac to \(version)"))
+        title.font = .boldSystemFont(ofSize: 13)
+        status.font = .systemFont(ofSize: 12)
+        status.textColor = .secondaryLabelColor
+        status.stringValue = Self.steps[0].title
+        bar.style = .bar
+        bar.isIndeterminate = false
+        bar.minValue = 0
+        bar.maxValue = Double(Self.steps.count)
+        bar.doubleValue = 0.3
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        logScroll = Self.makeLogView(width: 380, height: 130)
+        logScroll.isHidden = true
+        toggle = NSButton(title: L("Chi tiết", "Details"), target: nil, action: nil)
+        toggle.bezelStyle = .disclosure
+        toggle.setButtonType(.pushOnPushOff)
+        toggle.title = ""
+        let toggleLabel = NSTextField(labelWithString: L("Chi tiết", "Details"))
+        toggleLabel.font = .systemFont(ofSize: 11)
+        let toggleRow = NSStackView(views: [toggle, toggleLabel])
+        toggleRow.spacing = 4
+        let stack = NSStackView(views: [title, status, bar, toggleRow, logScroll])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.setCustomSpacing(12, after: bar)
+        stack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
+        window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "UniKeyMac"
+        window.contentView = stack
+        window.isReleasedWhenClosed = false
+        toggle.target = self
+        toggle.action = #selector(toggleLog)
+    }
+
+    @objc private func toggleLog() {
+        logScroll.isHidden = toggle.state != .on
+        window.layoutIfNeeded()
+        window.setContentSize(window.contentView!.fittingSize)
+    }
+
+    func show() {
+        window.setContentSize(window.contentView!.fittingSize)
+        window.center()
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func close() { window.close() }
+
+    func update(log: String) {
+        guard log != lastLog else { return }
+        lastLog = log
+        let markers = log.split(separator: "\n").filter { $0.hasPrefix("==> ") }
+        if let last = markers.last,
+           let i = Self.steps.lastIndex(where: { last.dropFirst(4).hasPrefix($0.marker) }) {
+            status.stringValue = Self.steps[i].title
+            bar.doubleValue = Double(i) + 0.5
+        }
+        let tv = logScroll.documentView as! NSTextView
+        let atBottom = (logScroll.verticalScroller?.floatValue ?? 1) > 0.98 || tv.string.isEmpty
+        tv.string = log
+        if atBottom { tv.scrollToEndOfDocument(nil) }
     }
 }
